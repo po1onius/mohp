@@ -4,7 +4,10 @@ use futures_util::{SinkExt, StreamExt};
 use prost::Message;
 use reqwest::header::{COOKIE, HeaderValue, USER_AGENT};
 use std::time::Duration;
-use tokio::{net::TcpStream, time::timeout};
+use tokio::{
+    net::TcpStream,
+    time::{Instant, timeout, timeout_at},
+};
 use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async_with_config,
     tungstenite::{self, Message as Frame, client::IntoClientRequest, protocol::WebSocketConfig},
@@ -14,6 +17,7 @@ use tracing::{debug, info, warn};
 const PRECHECK: &str = "https://tc-apis.maimemo.com/study/api/v1/webstudy/precheck";
 const STUDY: &str = "wss://tc-apis.maimemo.com/study/ws/webstudy";
 const WAIT: Duration = Duration::from_secs(12);
+const KEEP_ALIVE: Duration = Duration::from_secs(45);
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 const AGENT: &str = concat!(
     "MOHP/",
@@ -52,7 +56,7 @@ pub async fn check_session(sid: &Sid) -> Result<(), StudyError> {
 
 async fn verify_at(sid: &Sid, precheck: &str, study: &str) -> Result<(), StudyError> {
     check_at(sid, precheck).await?;
-    let (session, _) = Session::open_at(sid, study).await?;
+    let session = Session::open_at(sid, study).await?;
     session.close().await;
     info!("墨墨学习连接测试通过，未提交反馈");
     Ok(())
@@ -114,24 +118,23 @@ async fn check_at(sid: &Sid, endpoint: &str) -> Result<(), StudyError> {
     }
 }
 
-pub struct Session {
+struct Session {
     stream: WebSocketStream<MaybeTlsStream<TcpStream>>,
-    word_id: Option<String>,
+    current: Option<Current>,
     american: bool,
+    revision: bool,
+    last_received: Instant,
+    probe_deadline: Option<Instant>,
 }
 
 impl Session {
-    pub async fn open(sid: &Sid) -> Result<(Self, Current), StudyError> {
-        Self::open_at(sid, STUDY).await
-    }
-
-    async fn open_at(sid: &Sid, endpoint: &str) -> Result<(Self, Current), StudyError> {
+    async fn open_at(sid: &Sid, endpoint: &str) -> Result<Self, StudyError> {
         timeout(WAIT, Self::initialize(sid, endpoint))
             .await
             .map_err(|_| StudyError::Timeout)?
     }
 
-    async fn initialize(sid: &Sid, endpoint: &str) -> Result<(Self, Current), StudyError> {
+    async fn initialize(sid: &Sid, endpoint: &str) -> Result<Self, StudyError> {
         let mut request = endpoint
             .into_client_request()
             .map_err(|_| StudyError::Protocol)?;
@@ -147,8 +150,11 @@ impl Session {
             .map_err(socket_error)?;
         let mut session = Self {
             stream,
-            word_id: None,
+            current: None,
             american: false,
+            revision: false,
+            last_received: Instant::now(),
+            probe_deadline: None,
         };
         let ready = session.receive().await?;
         if !ready.errors.is_empty() {
@@ -163,11 +169,19 @@ impl Session {
             return Err(StudyError::Forbidden);
         }
         session.american = init.american();
-        let item: WordResponse = session.call(protocol::GET_WORD, vec![]).await?;
-        let current = item.current(session.american)?;
-        session.word_id = current.card.as_ref().map(|word| word.id.clone());
+        session.refresh().await?;
+        Ok(session)
+    }
+
+    async fn refresh(&mut self) -> Result<(), StudyError> {
+        self.current = None;
+        let item: WordResponse = timeout(WAIT, self.call(protocol::GET_WORD, vec![]))
+            .await
+            .map_err(|_| StudyError::Timeout)??;
+        let current = item.current(self.american)?;
         info!(进度 = ?current.progress, 有待学词 = current.card.is_some(), "已同步墨墨当前学习状态");
-        Ok((session, current))
+        self.current = Some(current);
+        Ok(())
     }
 
     async fn send(&mut self, envelope: Envelope) -> Result<(), StudyError> {
@@ -177,40 +191,68 @@ impl Session {
             .map_err(socket_error)
     }
 
+    async fn next_frame(&mut self) -> Result<Option<Frame>, StudyError> {
+        let deadline = self
+            .probe_deadline
+            .unwrap_or(self.last_received + KEEP_ALIVE);
+        match timeout_at(deadline, self.stream.next()).await {
+            Ok(frame) => frame
+                .ok_or(StudyError::Offline)?
+                .map(Some)
+                .map_err(socket_error),
+            Err(_) if self.probe_deadline.is_some() => Err(StudyError::Timeout),
+            Err(_) => Ok(None),
+        }
+    }
+
+    async fn process(&mut self, frame: Option<Frame>) -> Result<Option<Envelope>, StudyError> {
+        let Some(frame) = frame else {
+            self.probe_deadline = Some(Instant::now() + WAIT);
+            self.stream
+                .send(Frame::Ping(Default::default()))
+                .await
+                .map_err(socket_error)?;
+            debug!("学习连接长时间无消息，已发送心跳探测");
+            return Ok(None);
+        };
+        self.last_received = Instant::now();
+        self.probe_deadline = None;
+        match frame {
+            Frame::Binary(bytes) => {
+                let envelope = Envelope::decode(bytes).map_err(|_| StudyError::Protocol)?;
+                if envelope.event == protocol::PING {
+                    let id = envelope.id.ok_or(StudyError::Protocol)?;
+                    self.send(Envelope::pong(id)).await?;
+                } else {
+                    return Ok(Some(envelope));
+                }
+            }
+            Frame::Ping(_) => self.stream.flush().await.map_err(socket_error)?,
+            Frame::Close(frame) => {
+                let code = frame.as_ref().map(|f| u16::from(f.code));
+                let denied = frame
+                    .as_ref()
+                    .is_some_and(|f| f.reason.trim().eq_ignore_ascii_case("permission denied"));
+                let error = if denied {
+                    StudyError::Forbidden
+                } else {
+                    StudyError::Closed
+                };
+                warn!(关闭码 = ?code, 错误 = %error, "墨墨服务端关闭了学习连接");
+                return Err(error);
+            }
+            Frame::Text(_) => return Err(StudyError::Protocol),
+            _ => {}
+        }
+
+        Ok(None)
+    }
+
     async fn receive(&mut self) -> Result<Envelope, StudyError> {
         loop {
-            let frame = self
-                .stream
-                .next()
-                .await
-                .ok_or(StudyError::Offline)?
-                .map_err(socket_error)?;
-            match frame {
-                Frame::Binary(bytes) => {
-                    let envelope = Envelope::decode(bytes).map_err(|_| StudyError::Protocol)?;
-                    if envelope.event == protocol::PING {
-                        let id = envelope.id.ok_or(StudyError::Protocol)?;
-                        self.send(Envelope::pong(id)).await?;
-                    } else {
-                        return Ok(envelope);
-                    }
-                }
-                Frame::Ping(_) => self.stream.flush().await.map_err(socket_error)?,
-                Frame::Close(frame) => {
-                    let code = frame.as_ref().map(|f| u16::from(f.code));
-                    let denied = frame
-                        .as_ref()
-                        .is_some_and(|f| f.reason.trim().eq_ignore_ascii_case("permission denied"));
-                    let error = if denied {
-                        StudyError::Forbidden
-                    } else {
-                        StudyError::Closed
-                    };
-                    warn!(关闭码 = ?code, 错误 = %error, "墨墨服务端关闭了学习连接");
-                    return Err(error);
-                }
-                Frame::Text(_) => return Err(StudyError::Protocol),
-                _ => {}
+            let frame = self.next_frame().await?;
+            if let Some(message) = self.process(frame).await? {
+                return Ok(message);
             }
         }
     }
@@ -224,8 +266,12 @@ impl Session {
         self.send(Envelope::request(&id, event, data)).await?;
         loop {
             let message = self.receive().await?;
-            if message.event == protocol::REVISION && event != protocol::SUBMIT {
-                return Err(StudyError::Changed);
+            if message.event == protocol::REVISION {
+                if event != protocol::SUBMIT {
+                    return Err(StudyError::Changed);
+                }
+                self.revision = true;
+                continue;
             }
             if message.reply_to.as_deref() != Some(&id) {
                 debug!(事件 = message.event, "忽略与当前请求无关的推送");
@@ -239,35 +285,36 @@ impl Session {
         }
     }
 
-    pub async fn wait_for_change(&mut self) -> StudyError {
-        loop {
-            match self.receive().await {
-                Ok(event) if event.event == protocol::REVISION => return StudyError::Changed,
-                Ok(event) => debug!(事件 = event.event, "收到学习服务推送"),
-                Err(error) => return error,
-            }
-        }
-    }
-
-    pub async fn submit(mut self, answer: Answer) -> Result<Option<Current>, StudyError> {
-        let id = self.word_id.take().ok_or(StudyError::Changed)?;
+    async fn submit(&mut self, answer: Answer) -> Result<(), StudyError> {
+        let id = self
+            .current
+            .take()
+            .and_then(|state| state.card)
+            .ok_or(StudyError::Changed)?
+            .id;
         let data = Submission::new(id, answer).encode_to_vec();
         let receipt: Receipt = timeout(WAIT, self.call(protocol::SUBMIT, data))
             .await
             .map_err(|_| StudyError::Timeout)??;
         info!(反馈 = answer.rating.label(), "墨墨已确认学习反馈");
-        let next = receipt
-            .next
-            .and_then(|word| word.current(self.american).ok())
-            .filter(|next| next.card.is_some() || next.progress.is_some());
-        self.close().await;
-        Ok(next)
+        if std::mem::take(&mut self.revision) {
+            info!("提交期间收到进度变更，需重新同步当前词");
+        } else {
+            self.current = receipt
+                .next
+                .and_then(|word| word.current(self.american).ok())
+                .filter(|next| next.card.is_some() || next.progress.is_some());
+        }
+        Ok(())
     }
 
-    pub async fn close(mut self) {
+    async fn close(mut self) {
         let _ = timeout(Duration::from_millis(400), self.stream.close(None)).await;
     }
 }
+
+mod worker;
+pub use worker::{Study, StudyEvent};
 
 #[cfg(test)]
 mod tests;

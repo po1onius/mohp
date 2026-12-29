@@ -165,6 +165,13 @@ def smoke(root, binary, capture):
         def expect_hover(colors):
             wait_for(lambda: highlights() == [colors, colors], f"浮窗上下两端应同时显示 {colors}", 1)
 
+        def progress_left():
+            pixels = card_pixels()
+            x = card_width * 2 // 3
+            while x > 0 and min(sample(pixels, x, 21)) < 246:
+                x -= 1
+            return x + 1
+
         def expect_transparency(background, percent, fill=(255, 255, 255)):
             assert max(background) < 200, "测试背景太亮，无法区分透明浮窗"
             expected = [(a * percent + b * (100 - percent)) / 100 for a, b in zip(background, fill)]
@@ -185,29 +192,48 @@ def smoke(root, binary, capture):
         left, top = layout["tile_pos_in_workspace_view"] or (16, 16)
         width, height = layout["window_size"]
         x, y = int(left + width / 2), int(top + height / 2)
-        preview = (x + min(260, width // 2) - 66, y - 230)
-        dark_switch = (x + 190, y - 44)
+        preview = (x + min(260, width // 2) - 66, y - 256)
+        dark_switch = (x + 190, y - 70)
         dark_surface = (24, 33, 37)
+        title_field = (x + 48, y + 141)
+        long_title = "早安，今天也要坚持学习新单词，慢慢进步"
 
         def expect_settings_surface(color):
             def matches():
                 pixels = subprocess.check_output(
-                    ["grim", "-t", "ppm", "-g", f"{x-180},{y+180} 1x1", "-"], env=env, timeout=3
+                    ["grim", "-t", "ppm", "-g", f"{x-180},{y+202} 1x1", "-"], env=env, timeout=3
                 )
                 return all(abs(a - b) < 4 for a, b in zip(pixels[-3:], color))
             wait_for(matches, f"设置页的背景颜色应为 {color}", 1.5)
 
-        screenshot("settings", f"{x-231},{y-270} 462x541")
+        screenshot("settings", f"{x-231},{y-296} 462x593")
         background = sample(card_pixels(), *sample_point)
 
         click(*preview)
         wait_for(card, "外观预览未打开")
         expect_hover("白白白")
         check_card_size()
+        default_left = progress_left()
+        click(*title_field)
+        xdo("key", "--delay", 60, "ctrl+a", "BackSpace")
+        empty_left = wait_for(lambda: (left := progress_left()) < default_left and left,
+                              "清空标题后进度条没有向左扩展")
+        screenshot("empty-title", card_bounds)
+        xdo("key", "--delay", 60, "a", "b", "space", "c")
+        wait_for(lambda: empty_left < progress_left() < default_left, "短标题没有实时更新")
+        screenshot("short-title", card_bounds)
+        launch("wl-copy", "--foreground", long_title)
+        time.sleep(0.25)
+        xdo("key", "--delay", 60, "ctrl+a", "ctrl+v")
+        wait_for(lambda: abs(progress_left() - empty_left - 8 - card_width // 2) <= 1,
+                 "长标题应占半个窗口宽度，与进度条间距为 8 像素")
+        screenshot("long-title", card_bounds)
+        screenshot("title-editor", f"{x-231},{y-296} 462x593")
+        xdo("key", "--delay", 50, "ctrl+a", "shift+m", "shift+o", "shift+h", "shift+p")
         click(*dark_switch)
         expect_settings_surface(dark_surface)
         expect_hover("暗暗暗")
-        screenshot("settings-dark", f"{x-231},{y-270} 462x541")
+        screenshot("settings-dark", f"{x-231},{y-296} 462x593")
         screenshot("word-dark", card_bounds)
         click(*left_margin)
         expect_hover("绿暗暗")
@@ -220,13 +246,13 @@ def smoke(root, binary, capture):
         expect_hover("白白红")
         xdo("key", "space")
         expect_hover("暗暗红")
-        click(x + 43, y + 229)
+        click(x + 43, y + 255)
         wait_for(lambda: not editor() and not card(), "取消后应关闭设置和外观预览")
         assert not settings.exists(), "取消不能保存外观改动"
         run([binary, "--settings"], env)
         wait_for(editor, "取消后未能重新打开设置")
         expect_settings_surface((255, 255, 255))
-        click(x + 100, y + 54)
+        click(x + 100, y + 28)
         xdo("key", "--delay", 100, "ctrl+a", "2")
         click(*preview)
         layer = wait_for(card, "预览没有创建 Layer Shell 浮窗")
@@ -284,31 +310,33 @@ def smoke(root, binary, capture):
         click(*preview)
         wait_for(card, "无法预览未作答卡片")
         wait_for(lambda: not card(), "无人操作时没有自动隐藏", 3.5)
-        slider_midpoint = (x + 59, y + 110)
+        slider_midpoint = (x + 59, y + 89)
         click(*slider_midpoint)
         click(*preview)
         wait_for(card, "未能预览当前透明度")
         expect_transparency(background, 45)
         xdo("mousemove", *slider_midpoint)
         xdo("mousedown", 1)
-        xdo("mousemove", x + 190, y + 110)
+        xdo("mousemove", x + 190, y + 89)
         expect_transparency(background, 90)
-        xdo("mousemove", x - 90, y + 110)
+        xdo("mousemove", x - 90, y + 89)
         expect_transparency(background, 0)
-        xdo("mousemove", x + 69, y + 70)
+        xdo("mousemove", x + 69, y + 48)
         expect_transparency(background, 50)
         xdo("mouseup", 1)
-        xdo("mousemove", x - 90, y + 110)
-        screenshot("slider", f"{x-231},{y-270} 462x541")
+        xdo("mousemove", x - 90, y + 89)
+        screenshot("slider", f"{x-231},{y-296} 462x593")
         assert not settings.exists(), "预览不应改变配置文件"
         click(*right_body)
         expect_transparency(background, 50, (253, 228, 226))
         screenshot("transparent", card_bounds)
         click(*close_button)
         wait_for(lambda: not card(), "透明浮窗关闭失败")
+        click(*title_field)
+        xdo("key", "--delay", 60, "ctrl+a", "ctrl+v", "Left", "BackSpace", "End", "x")
         click(*dark_switch)
         expect_settings_surface(dark_surface)
-        click(x + 140, y + 229)
+        click(x + 140, y + 255)
         wait_for(lambda: not editor(), "设置未关闭")
         assert application.poll() is None, "关闭设置不应退出托盘"
         run([binary, "--settings"], env)
@@ -323,6 +351,7 @@ def smoke(root, binary, capture):
         data = settings.read_text()
         assert "sid" not in data and "hide_secs = 2" in data and "transparency_percent = 50" in data
         assert "dark_mode = true" in data, "未保存深色模式"
+        assert long_title[:-2] + long_title[-1] + "x" in data, "应完整保存经过编辑的中文标题"
         output = application.stdout.read()
         assert output.count("已展开单词释义") == 7, "每张卡片应只展开一次，关闭和超时不能触发展开"
         ratings = [line.split("反馈=")[-1].strip('"') for line in output.splitlines() if "反馈=" in line]
@@ -332,7 +361,7 @@ def smoke(root, binary, capture):
         wait_for(editor, "无法进入演示设置")
         time.sleep(0.4)
         xdo("key", "--delay", 40, "ctrl+a", "2", "Tab", "ctrl+a", "2", "Tab",
-            "End", "Right", *(["Left"] * 10), "Tab", "space", "Return")
+            "End", "Right", *(["Left"] * 10), "Tab", "Tab", "space", "Return")
         wait_for(lambda: not editor(), "未能保存演示设置")
         wait_for(card, "没有自动弹出", 4)
         expect_transparency(background, 80, dark_surface)
@@ -349,7 +378,7 @@ def smoke(root, binary, capture):
         tray(demo, 7)
         assert demo.wait(4) == 0
         assert settings.read_text() == data, "演示模式修改了实际设置"
-        print("通过 GUI 检查，覆盖预览、深色模式、透明度、焦点、超时、移入移出、三种反馈、重复启动和托盘退出")
+        print("通过 GUI 检查，覆盖预览、自定义标题、深色模式、透明度、焦点、超时、移入移出、三种反馈、重复启动和托盘退出")
 
 
 if __name__ == "__main__":

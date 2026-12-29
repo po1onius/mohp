@@ -1,3 +1,5 @@
+mod title;
+
 use super::*;
 use crate::event::{Event, Sender};
 use gpui::{
@@ -15,7 +17,8 @@ const INTERVAL: usize = 1;
 const HIDE: usize = 2;
 const TRANSPARENCY: usize = 3;
 const DARK_MODE: usize = 4;
-const TAB_ORDER: &[usize] = &[SID, DARK_MODE, INTERVAL, HIDE, TRANSPARENCY];
+const TITLE: usize = 5;
+const TAB_ORDER: &[usize] = &[SID, DARK_MODE, INTERVAL, HIDE, TRANSPARENCY, TITLE];
 const THUMB_RADIUS: f32 = 8.;
 
 enum NoticeTone {
@@ -29,6 +32,7 @@ pub struct SettingsView {
     runtime: Handle,
     focus: FocusHandle,
     fields: [String; 3],
+    title: title::TitleEdit,
     appearance: Appearance,
     track: Bounds<Pixels>,
     drag_offset: Option<Pixels>,
@@ -49,7 +53,7 @@ impl Drop for SettingsView {
 
 impl SettingsView {
     pub fn height(demo: bool) -> Pixels {
-        px(if demo { 426. } else { 541. })
+        px(if demo { 478. } else { 593. })
     }
 
     pub fn new(
@@ -74,7 +78,8 @@ impl SettingsView {
                 settings.timing.interval_secs.to_string(),
                 settings.timing.hide_secs.to_string(),
             ],
-            appearance: settings.appearance,
+            appearance: settings.appearance.clone(),
+            title: title::TitleEdit::default(),
             track: Bounds::default(),
             drag_offset: None,
             active: if demo { INTERVAL } else { SID },
@@ -116,7 +121,7 @@ impl SettingsView {
         Ok(Settings {
             sid,
             timing: self.timing()?,
-            appearance: self.appearance,
+            appearance: self.appearance.clone(),
         })
     }
 
@@ -195,6 +200,9 @@ impl SettingsView {
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &event.keystroke;
         let shortcut = k.modifiers.control || k.modifiers.platform;
+        if self.active == TITLE && self.title.composing() {
+            return;
+        }
         match k.key.as_str() {
             "escape" => return window.remove_window(),
             "enter" => return self.save(cx),
@@ -210,8 +218,12 @@ impl SettingsView {
                     1
                 };
                 self.active = order[(current + step) % order.len()];
+                if self.active == TITLE {
+                    self.select_title(window);
+                }
                 self.selected = true;
             }
+            _ if self.active == TITLE => return self.title_key(event, window, cx),
             key if self.active == DARK_MODE => {
                 if matches!(key, "space" | " ") && !shortcut {
                     self.toggle_dark_mode(cx);
@@ -267,7 +279,7 @@ impl SettingsView {
     }
 
     fn field(&self, index: usize, cx: &Context<Self>) -> Stateful<Div> {
-        let colors = palette(self.appearance);
+        let colors = palette(&self.appearance);
         let active = self.active == index;
         let value = &self.fields[index];
         let empty = value.is_empty();
@@ -340,7 +352,7 @@ impl SettingsView {
         subtitle: &'static str,
         cx: &Context<Self>,
     ) -> impl IntoElement {
-        let colors = palette(self.appearance);
+        let colors = palette(&self.appearance);
         let step = |label: &'static str, increase: bool| {
             row()
                 .id((label, index))
@@ -393,15 +405,21 @@ impl SettingsView {
             )
     }
 
-    fn toggle_dark_mode(&mut self, cx: &mut Context<Self>) {
-        self.appearance.dark_mode = !self.appearance.dark_mode;
-        tracing::debug!(深色模式 = self.appearance.dark_mode, "已切换外观预览");
-        let _ = self.tx.try_send(Event::PreviewAppearance(self.appearance));
+    fn preview_appearance(&self, cx: &mut Context<Self>) {
+        let _ = self
+            .tx
+            .try_send(Event::PreviewAppearance(self.appearance.clone()));
         cx.notify();
     }
 
+    fn toggle_dark_mode(&mut self, cx: &mut Context<Self>) {
+        self.appearance.dark_mode = !self.appearance.dark_mode;
+        tracing::debug!(深色模式 = self.appearance.dark_mode, "已切换外观预览");
+        self.preview_appearance(cx);
+    }
+
     fn dark_mode_switch(&self, cx: &Context<Self>) -> impl IntoElement {
-        let colors = palette(self.appearance);
+        let colors = palette(&self.appearance);
         let enabled = self.appearance.dark_mode;
         row()
             .id("dark-mode")
@@ -443,9 +461,8 @@ impl SettingsView {
             && self.appearance.transparency != value
         {
             self.appearance.transparency = value;
-            let _ = self.tx.try_send(Event::PreviewAppearance(self.appearance));
             self.notice.0.clear();
-            cx.notify();
+            self.preview_appearance(cx);
         }
     }
 
@@ -472,7 +489,7 @@ impl SettingsView {
     }
 
     fn transparency_row(&self, cx: &Context<Self>) -> impl IntoElement {
-        let colors = palette(self.appearance);
+        let colors = palette(&self.appearance);
         let percent = self.appearance.transparency.percent();
         let fraction = percent as f32 / Transparency::MAX as f32;
         let active = self.active == TRANSPARENCY;
@@ -568,7 +585,7 @@ impl SettingsView {
     }
 
     fn session(&self, cx: &Context<Self>) -> impl IntoElement {
-        let colors = palette(self.appearance);
+        let colors = palette(&self.appearance);
         div()
             .flex()
             .flex_col()
@@ -629,7 +646,7 @@ impl SettingsView {
 
 impl Render for SettingsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = palette(self.appearance);
+        let colors = palette(&self.appearance);
         let panel = base(colors)
             .max_w(px(520.))
             .max_h(Self::height(self.demo))
@@ -670,8 +687,9 @@ impl Render for SettingsView {
                             .child("预览浮窗")
                             .on_click(cx.listener(|this, _, _, cx| match this.timing() {
                                 Ok(timing) => {
-                                    let _ =
-                                        this.tx.try_send(Event::Preview(timing, this.appearance));
+                                    let _ = this
+                                        .tx
+                                        .try_send(Event::Preview(timing, this.appearance.clone()));
                                 }
                                 Err(e) => this.error(e.to_string(), cx),
                             })),
@@ -702,9 +720,10 @@ impl Render for SettingsView {
                             )
                             .child(self.dark_mode_switch(cx)),
                     )
-                    .child(self.time_row(INTERVAL, "弹出间隔  t1", "上次关闭后，多久再次弹出", cx))
-                    .child(self.time_row(HIDE, "自动隐藏  t2", "鼠标未进入或移出后开始计时", cx))
-                    .child(self.transparency_row(cx)),
+                    .child(self.time_row(INTERVAL, "弹出间隔", "上次关闭后，多久再次弹出", cx))
+                    .child(self.time_row(HIDE, "自动隐藏", "鼠标未进入或移出后开始计时", cx))
+                    .child(self.transparency_row(cx))
+                    .child(self.title_row(cx)),
             )
             .child(
                 div()

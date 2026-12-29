@@ -15,14 +15,14 @@ use gpui::{
 };
 use mohp::{
     config::{self, Appearance, Settings, Timing},
-    maimemo::{Answer, Current, Progress, StudyError},
+    maimemo::{Current, Progress, Study, StudyError, StudyEvent},
     scheduler::{Phase, Schedule},
 };
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
 };
-use tokio::{runtime::Handle, sync::oneshot};
+use tokio::runtime::Handle;
 use tracing::{debug, error, info, warn};
 
 pub struct Controller {
@@ -34,7 +34,7 @@ pub struct Controller {
     schedule: Schedule,
     popup: Option<WindowHandle<Popup>>,
     editor: Option<WindowHandle<SettingsView>>,
-    action: Option<oneshot::Sender<Answer>>,
+    study: Option<Study>,
     tray: Option<Tray>,
     day: NaiveDate,
     last_progress: Option<Progress>,
@@ -80,7 +80,7 @@ impl Controller {
             notice,
             popup: None,
             editor: None,
-            action: None,
+            study: None,
             tray: None,
             day: Local::now().date_naive(),
             last_progress: None,
@@ -145,6 +145,9 @@ impl Controller {
         loop {
             if self.quitting && self.schedule.phase() != Phase::Submitting {
                 self.close_popup(cx);
+                if let Some(study) = self.study.take() {
+                    study.shutdown().await;
+                }
                 info!("退出单词浮窗");
                 cx.update(|cx| cx.quit());
                 return;
@@ -152,6 +155,7 @@ impl Controller {
             let today = Local::now().date_naive();
             if today != self.day && self.schedule.phase() != Phase::Submitting {
                 self.day = today;
+                self.study = None;
                 self.dismiss(cx);
                 self.done = false;
                 self.last_progress = None;
@@ -197,17 +201,24 @@ impl Controller {
         let Some(ticket) = self.schedule.begin() else {
             return;
         };
-        self.preview = preview.or_else(|| self.demo().then_some(self.settings.appearance));
+        self.preview = preview.or_else(|| self.demo().then(|| self.settings.appearance.clone()));
         if self.preview.is_some() {
-            let _ = self
-                .tx
-                .try_send(Event::Loaded(ticket, Ok(study::preview())));
-        } else if let Some(sid) = self.settings.sid.clone() {
+            let _ = self.tx.try_send(Event::Study(StudyEvent::Loaded(
+                ticket,
+                Ok(study::preview()),
+            )));
+        } else if let Some(sid) = &self.settings.sid {
             self.notice = None;
-            let (sender, action) = oneshot::channel();
-            self.action = Some(sender);
-            self.runtime
-                .spawn(study::study(ticket, sid, self.tx.clone(), action));
+            let worker = self.study.get_or_insert_with(|| {
+                let tx = self.tx.clone();
+                Study::start(&self.runtime, sid.clone(), move |event| {
+                    let _ = tx.try_send(Event::Study(event));
+                })
+            });
+            if !worker.show(ticket) {
+                self.schedule.dismiss(Instant::now());
+                self.problem(StudyError::Offline, false);
+            }
         } else {
             self.schedule.dismiss(Instant::now());
         }
@@ -221,13 +232,24 @@ impl Controller {
 
     fn dismiss(&mut self, cx: &mut AsyncApp) {
         self.close_popup(cx);
-        self.action = None;
+        if self.preview.is_none()
+            && self.schedule.phase() == Phase::Visible
+            && let Some(study) = &self.study
+        {
+            study.hide(self.schedule.ticket());
+        }
+        if self.schedule.phase() != Phase::Submitting
+            && (self.paused || self.done || self.editor.is_some())
+        {
+            self.study = None;
+        }
         self.schedule.timing = self.settings.timing;
         self.schedule.dismiss(Instant::now());
         self.preview = None;
     }
 
     fn problem(&mut self, err: StudyError, uncertain: bool) {
+        self.study = None;
         warn!(错误 = %err, 提交待核实 = uncertain, "学习会话已停止");
         self.notice = Some(if uncertain {
             "提交未确认，将重新同步进度".into()
@@ -254,23 +276,36 @@ impl Controller {
         );
     }
 
+    fn sync_progress(&mut self, current: &Current) {
+        self.failures = 0;
+        self.notice = None;
+        self.blocked = None;
+        self.last_progress = current.progress;
+        self.done = current.card.is_none();
+        if self.done {
+            self.study = None;
+            info!("今日学习已完成，暂停自动提醒");
+        }
+    }
+
     async fn loaded(&mut self, ticket: u64, current: Current, cx: &mut AsyncApp) {
         if self.preview.is_none() {
-            self.failures = 0;
-            self.notice = None;
-            self.blocked = None;
-            self.last_progress = current.progress;
-            self.done = current.card.is_none();
+            self.sync_progress(&current);
         }
         let Some(word) = current.card else {
             self.dismiss(cx);
-            info!("今日学习已完成，暂停自动提醒");
             return;
         };
         let options = cx.update(|cx| self.desktop.popup_options(cx, Popup::dimensions()));
         let tx = self.tx.clone();
         let preview = self.preview.is_some();
-        let appearance = self.preview.unwrap_or(self.settings.appearance);
+        let appearance = self
+            .preview
+            .as_ref()
+            .unwrap_or(&self.settings.appearance)
+            .clone();
+        let transparency = appearance.transparency.percent();
+        let dark_mode = appearance.dark_mode;
         let result = cx
             .open_window(options, move |window, cx| {
                 platform::prepare_popup(window);
@@ -283,8 +318,8 @@ impl Controller {
                 self.schedule.shown(ticket, Instant::now());
                 info!(
                     预览 = preview,
-                    透明度百分比 = appearance.transparency.percent(),
-                    深色模式 = appearance.dark_mode,
+                    透明度百分比 = transparency,
+                    深色模式 = dark_mode,
                     "已显示单词浮窗"
                 );
             }
@@ -305,6 +340,9 @@ impl Controller {
             return;
         }
         self.dismiss(cx);
+        if self.schedule.phase() != Phase::Submitting {
+            self.study = None;
+        }
         let demo = self.demo();
         let dimensions = size(px(462.), SettingsView::height(demo));
         let bounds = cx.update(|cx| Bounds::centered(None, dimensions, cx));
@@ -368,6 +406,7 @@ impl Controller {
         }
         let changed = self.settings.sid != settings.sid;
         if changed {
+            self.study = None;
             self.last_progress = None;
             self.done = false;
         }
@@ -402,7 +441,7 @@ impl Controller {
                 self.fetch(Some(appearance));
             }
             Event::PreviewAppearance(value) if self.preview.is_some() => {
-                self.preview = Some(value);
+                self.preview = Some(value.clone());
                 if let Some(handle) = self.popup {
                     let _ = handle.update(cx, |popup, _, cx| popup.set_appearance(value, cx));
                 }
@@ -442,7 +481,9 @@ impl Controller {
                     }
                 }
             }
-            Event::Loaded(id, result) if self.schedule.matches(id, Phase::Loading) => {
+            Event::Study(StudyEvent::Loaded(id, result))
+                if self.schedule.matches(id, Phase::Loading) =>
+            {
                 match result {
                     Ok(current) => self.loaded(id, current, cx).await,
                     Err(error) => {
@@ -451,11 +492,24 @@ impl Controller {
                     }
                 }
             }
-            Event::Lost(id, err) if self.schedule.ticket() == id => {
+            Event::Study(StudyEvent::Lost(id, err))
+                if self.schedule.ticket() == id && self.study.is_some() =>
+            {
                 if self.schedule.phase() == Phase::Visible || self.schedule.acknowledge(id) {
                     self.dismiss(cx);
+                }
+                self.last_progress = None;
+                if err.connection_lost() || err == StudyError::Changed {
+                    warn!(错误 = %err, "学习连接或当前词已失效，将重新同步");
+                    self.notice = Some(format!("{err}，等待重新同步"));
+                } else {
                     self.problem(err, false);
                 }
+            }
+            Event::Study(StudyEvent::Synced(id, current))
+                if self.schedule.matches(id, Phase::Idle) && self.study.is_some() =>
+            {
+                self.sync_progress(&current);
             }
             Event::Hover(id, inside) => self.schedule.hover(id, inside, now),
             Event::Reveal(id) => self.schedule.reveal(id, now),
@@ -473,31 +527,26 @@ impl Controller {
                     self.schedule.timing = self.settings.timing;
                     info!(反馈 = rating.label(), "预览已关闭，未提交学习记录");
                 } else if !self
-                    .action
-                    .take()
-                    .is_some_and(|sender| sender.send(answer).is_ok())
+                    .study
+                    .as_ref()
+                    .is_some_and(|study| study.submit(id, answer))
                 {
                     self.schedule.acknowledge(id);
                     self.problem(StudyError::Offline, false);
                 }
             }
-            Event::Submitted(id, result) if self.schedule.acknowledge(id) => match result {
-                Ok(Some(next)) => {
-                    self.last_progress = next.progress;
-                    self.done = next.card.is_none();
+            Event::Study(StudyEvent::Submitted(id, result)) if self.schedule.acknowledge(id) => {
+                if self.paused || self.editor.is_some() {
+                    self.study = None;
                 }
-                Ok(None) => self.last_progress = None,
-                Err(err) => self.problem(
-                    err,
-                    matches!(
-                        err,
-                        StudyError::Timeout
-                            | StudyError::Offline
-                            | StudyError::Closed
-                            | StudyError::Protocol
-                    ),
-                ),
-            },
+                match result {
+                    Ok(Some(next)) => self.sync_progress(&next),
+                    Ok(None) => self.last_progress = None,
+                    Err(err) => {
+                        self.problem(err, err.connection_lost() || err == StudyError::Protocol)
+                    }
+                }
+            }
             _ => {}
         }
     }

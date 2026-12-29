@@ -63,10 +63,30 @@ impl Transparency {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+fn default_title() -> String {
+    "MOHP".into()
+}
+
+pub fn single_line_title(text: &str) -> String {
+    text.replace("\r\n", " ")
+        .replace(['\n', '\r', '\t', '\u{2028}', '\u{2029}'], " ")
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Appearance {
     pub transparency: Transparency,
     pub dark_mode: bool,
+    pub custom_title: String,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            transparency: Transparency::default(),
+            dark_mode: false,
+            custom_title: default_title(),
+        }
+    }
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -84,6 +104,8 @@ struct FileSettings {
     transparency_percent: u32,
     #[serde(default)]
     dark_mode: bool,
+    #[serde(default = "default_title")]
+    custom_title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sid: Option<String>,
 }
@@ -121,6 +143,7 @@ impl Settings {
             appearance: Appearance {
                 transparency: Transparency::new(settings.transparency_percent)?,
                 dark_mode: settings.dark_mode,
+                custom_title: single_line_title(&settings.custom_title),
             },
         })
     }
@@ -130,6 +153,7 @@ impl Settings {
             timing: self.timing.validate()?,
             transparency_percent: self.appearance.transparency.percent(),
             dark_mode: self.appearance.dark_mode,
+            custom_title: single_line_title(&self.appearance.custom_title),
             sid: self.sid.as_ref().map(encode_sid).transpose()?,
         };
         ensure_directory(path)?;
@@ -213,6 +237,24 @@ fn protect(mut bytes: Vec<u8>, encode: bool) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn custom_title_defaults_for_old_settings_and_preserves_empty_and_long_titles() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.toml");
+        fs::write(&path, "interval_secs = 60\nhide_secs = 8\n").unwrap();
+        let mut prefs = Settings::load(&path).unwrap();
+        assert_eq!(prefs.appearance.custom_title, "MOHP");
+        for title in [String::new(), "每天复习 📚".repeat(30)] {
+            prefs.appearance.custom_title = title.clone();
+            prefs.save(&path).unwrap();
+            assert_eq!(
+                Settings::load(&path).unwrap().appearance.custom_title,
+                title
+            );
+        }
+        assert_eq!(single_line_title("早安\r\n复习\t加油"), "早安 复习 加油");
+    }
 
     #[test]
     fn transparency_defaults_to_opaque_and_survives_an_upgrade() {

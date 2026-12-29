@@ -63,7 +63,7 @@ const DARK: Palette = Palette {
     forget: 0x562f35,
 };
 
-fn palette(appearance: Appearance) -> &'static Palette {
+fn palette(appearance: &Appearance) -> &'static Palette {
     if appearance.dark_mode { &DARK } else { &LIGHT }
 }
 

@@ -4,7 +4,7 @@ mod protocol;
 use std::time::Duration;
 use thiserror::Error;
 
-pub use client::{Session, check_session};
+pub use client::{Study, StudyEvent, check_session};
 
 pub const LOGIN_URL: &str = "https://tc-apis.maimemo.com/study/api/v1/users/auth/cli";
 
@@ -53,6 +53,12 @@ pub enum StudyError {
     Rejected,
     #[error("请求过于频繁，请稍后再试")]
     RateLimited,
+}
+
+impl StudyError {
+    pub fn connection_lost(self) -> bool {
+        matches!(self, Self::Closed | Self::Offline | Self::Timeout)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -72,9 +72,10 @@ impl Popup {
             }))
     }
 
-    fn header(&self, cx: &Context<Self>) -> impl IntoElement {
-        let colors = palette(self.appearance);
-        let mut progress_bar = div().flex_1().h(scaled(4.)).rounded_full();
+    fn header(&self, width: Pixels, cx: &Context<Self>) -> impl IntoElement {
+        let colors = palette(&self.appearance);
+        let title = self.appearance.custom_title.trim();
+        let mut progress_bar = div().flex_1().min_w_0().h(scaled(4.)).rounded_full();
         if let Some(progress) = self.progress.filter(|p| p.total > 0) {
             let fraction = (progress.finished as f32 / progress.total as f32).clamp(0., 1.);
             progress_bar = progress_bar.bg(rgb(colors.border)).child(
@@ -88,18 +89,31 @@ impl Popup {
         row()
             .flex_none()
             .h(scaled(27.))
-            .gap(scaled(12.))
-            .child(icon(BOOK, 19. * SCALE, colors.accent))
-            .when(self.preview, |header| {
+            .gap(scaled(10.))
+            .when(!title.is_empty(), |header| {
                 header.child(
                     div()
-                        .text_size(scaled(13.))
+                        .flex_none()
+                        .max_w(width * 0.5)
+                        .truncate()
+                        .text_size(scaled(15.))
                         .line_height(scaled(21.))
-                        .text_color(rgb(colors.muted))
-                        .child("浮窗预览"),
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(colors.accent))
+                        .child(title.to_owned()),
                 )
             })
             .child(progress_bar)
+            .when(self.preview, |header| {
+                header.child(
+                    div()
+                        .flex_none()
+                        .text_size(scaled(13.))
+                        .line_height(scaled(21.))
+                        .text_color(rgb(colors.muted))
+                        .child("预览"),
+                )
+            })
             .child(
                 Self::interactive_area(row().id("dismiss").occlude(), cx)
                     .justify_center()
@@ -115,7 +129,7 @@ impl Popup {
     }
 
     fn body(&self) -> impl IntoElement {
-        let colors = palette(self.appearance);
+        let colors = palette(&self.appearance);
         let len = self.word.spelling.chars().count();
         let size = match (len, self.revealed) {
             (0..=14, false) => 33.,
@@ -188,7 +202,7 @@ impl Popup {
     }
 
     fn rating_regions(&self, cx: &Context<Self>) -> impl IntoElement {
-        let colors = palette(self.appearance);
+        let colors = palette(&self.appearance);
         let mut regions = row().absolute().inset_0();
         for (rating, fill) in [
             (Rating::Familiar, colors.familiar),
@@ -216,10 +230,10 @@ impl Popup {
 }
 
 impl Render for Popup {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(not(target_os = "macos"))]
-        self.hover(_window.is_window_hovered());
-        let colors = palette(self.appearance);
+        self.hover(window.is_window_hovered());
+        let colors = palette(&self.appearance);
         let content = base(colors)
             .rounded(scaled(18.))
             .border_1()
@@ -228,7 +242,7 @@ impl Render for Popup {
             .pt(scaled(12.))
             .pb(scaled(18.))
             .gap(scaled(10.))
-            .child(self.header(cx))
+            .child(self.header(window.viewport_size().width, cx))
             .child(self.body());
         Self::interactive_area(base(colors).id("card"), cx)
             .rounded(scaled(18.))
