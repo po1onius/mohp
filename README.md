@@ -1,123 +1,144 @@
-# MOHP · 单词浮窗
+<p align="center">
+  <img src="mohp.png" width="88" height="88" alt="MOHP">
+</p>
 
-用 Rust 和 GPUI 实现的非官方墨墨背单词桌面客户端。程序常驻系统托盘或菜单栏，每次从墨墨学习服务获取当前词。今日计划、词序、反馈和后续复习都由墨墨管理。程序不读取、修改或打包 `momo.db`，不建立本地词库或学习队列。
+<h1 align="center">MOHP</h1>
 
-![单词卡片](docs/word.png) ![显示释义后的卡片](docs/answer.png)
+<p align="center">
+  <strong>在桌面一角，跟着墨墨的今日计划背单词。</strong><br>
+  常驻系统托盘或菜单栏的非官方墨墨背单词客户端
+</p>
 
-## 使用
+<p align="center">
+  <a href="https://www.rust-lang.org/"><img alt="Rust 1.100+" src="https://img.shields.io/badge/Rust-1.100%2B-B7472A?style=flat-square&amp;logo=rust&amp;logoColor=white"></a>
+  <a href="https://github.com/zed-industries/gpui"><img alt="GPUI 0.3.0" src="https://img.shields.io/badge/GPUI-0.3.0-0B7769?style=flat-square"></a>
+  <img alt="macOS、Windows、Linux" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-416278?style=flat-square">
+</p>
 
-1. 在墨墨 App 的「我的 → 学习数据同步」中打开「学习数据自动同步」，等待数据同步完成。账号需要能使用[墨墨网页版学习](https://memodocs.maimemo.com/docs/memo-web_study)。
-2. 首次启动会打开设置。选择「浏览器登录」，在[墨墨提供的 CLI 登录页](https://tc-apis.maimemo.com/study/api/v1/users/auth/cli)完成登录，复制 Session ID，回到设置页点击「粘贴」。不要把 SID 发给其他人。
-3. 点击「测试连接」。程序先核对登录和学习权限，再连接学习服务读取今日学习状态。测试结束即断开，不提交反馈。在「提醒与外观」中设置提醒时间、深色模式、浮窗透明度和自定义标题，点击「保存设置」。
-4. 第一次点击浮窗（右上角 × 除外）展开释义。此时整个浮窗纵向等分为三栏，鼠标所在栏会填色。点击左栏（绿色）表示「认识」，中栏（黄色）表示「模糊」，右栏（红色）表示「忘记」。点击后卡片立即关闭，后台向墨墨提交一次反馈。正式反馈会影响账号学习记录。
-5. 在托盘菜单查看进度、立即显示、暂停或恢复、打开设置、退出。再次启动程序也会请求打开已有实例的设置。点击 SID 右侧的 × 并保存即可清除本机登录信息。
+<p align="center">
+  <a href="README.en.md">English</a> ·
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#个性化">个性化</a> ·
+  <a href="#常见问题">常见问题</a> ·
+  <a href="https://github.com/po1onius/mohp/issues">反馈问题</a>
+</p>
 
-![设置窗口](docs/settings.png) ![深色模式设置窗口](docs/settings-dark.png)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/word-dark.png">
+    <img src="docs/word.png" width="288" alt="浮窗显示单词 serendipity、音标和今日进度">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/answer-dark.png">
+    <img src="docs/answer.png" width="288" alt="展开中文释义后，鼠标所在的左栏高亮为绿色">
+  </picture>
+</p>
 
-| 设置 | 默认值 | 说明 |
-| --- | ---: | --- |
-| 深色模式 | 关闭 | 设置页和单词浮窗同步切换配色。可点击开关，或用 Tab 选中后按空格切换。取消会放弃本次修改 |
-| 弹出间隔 | 120 秒 | 从上次关闭浮窗开始计时。反馈提交期间即使间隔已到，也会等待提交结束后再显示 |
-| 自动隐藏 | 10 秒 | 显示后鼠标未进入，或鼠标离开浮窗，均从零计时。移入时取消倒计时 |
-| 浮窗透明度 | 0% | 0% 完全不透明，最高 90%。点击滑条或拖动滑块调节。选中滑条后，方向键每次调整 1 个百分点，Home 和 End 分别移到两端。设置页保持不透明 |
-| 自定义标题 | MOHP | 标题显示在浮窗左上角，最多占浮窗宽度的一半，进度条填满剩余空间。超长标题以省略号收尾，保存时保留完整文字。留空可隐藏标题 |
+MOHP 定时在屏幕右下角显示一个单词和音标，不抢键盘焦点。**点一下看释义，再点一下评分。** 评分后浮窗立即关闭，MOHP 在后台提交反馈。墨墨决定下一词和复习时间，无需导入词库。
 
-鼠标停留期间卡片保持显示。超时、点击 × 和暂停都不会评分，即使看过释义也一样。超时或点击 × 后，若会话仍有效且进度未变，下次会重显当前词并隐藏释义。应用只统计卡片实际显示期间的回忆和学习时长。
+| 点击左侧 ⅓ | 点击中间 ⅓ | 点击右侧 ⅓ |
+| :---: | :---: | :---: |
+| 🟢 认识 | 🟡 模糊 | 🔴 忘记 |
 
-新登录后和已有登录的程序启动时会尝试直接取词。打开设置期间暂停自动弹出。当天完成后停止自动提醒，不自动签到。跨本地日期后重新取词。若当日增加了学习量，可在托盘选择「立即显示」。
+展开释义后，鼠标所在区域会整栏高亮。忙时可以点 **×** 或让浮窗自动消失，两种操作都不会评分。若学习进度未变，下次仍显示这个词，释义会重新隐藏。
 
-## 预览和启动
+## 快速开始
 
-- `mohp` 启动常驻客户端。
-- `mohp --settings` 直接打开设置。
-- `mohp --demo` 使用固定示例词离线演示，间隔默认为 8 秒，自动隐藏默认为 10 秒。演示进程不读取或保存正式账号配置，不向墨墨提交反馈。
-- 设置页的「预览浮窗」使用示例词，按当前的自动隐藏时间和外观设置显示。预览期间修改标题、切换深色模式或拖动透明度滑块可实时查看效果。预览无需保存设置，也不会提交学习记录。
+### 1. 安装并离线试用
 
-![深色单词卡片](docs/word-dark.png) ![深色模式中展开释义并悬停左栏](docs/answer-dark.png)
+准备 Git、[Rust 1.100 或更高版本](https://rustup.rs/) 和对应平台的构建环境。下方命令直接从 GitHub 编译安装，无需单独安装墨墨 CLI。
 
-## 运行发布版
-
-本工作区的 Guix 版本位于 `target/release/mohp`。在项目目录运行 `./target/release/mohp --settings` 即可配置登录。可在不启动正式客户端的情况下用 `./target/release/mohp --demo` 预览。
-
-普通 Linux x86_64 版在 Debian 12 上构建，解压后运行 `./mohp`。需要系统提供 libxkbcommon、libxkbcommon-x11、libxcb、Fontconfig、可用的图形驱动和中文字体。Windows x64 版解压后运行 `mohp.exe`。macOS 的本机打包脚本见下文。
-
-## 构建
-
-项目使用 Rust 1.100 及以上版本和 GPUI 0.3.0。请保留 Cargo.lock。程序不需要 Node.js 或单独安装墨墨 CLI。
-
-### Guix
-
-当前开发环境的 Guix 频道提供 `rust-toolchain`，已在 Rust 1.100.1 下验证。系统需要可用的图形驱动、英文字体和中文字体。
-
-```sh
-guix shell -m manifest.scm -- cargo build --release --locked
-./target/release/mohp --demo
-./target/release/mohp
-```
-
-如果已有 Rust 工具链，可在安装 [GPUI 的 Linux 依赖](https://github.com/zed-industries/gpui/blob/main/docs/src/platforms/linux.md)后直接运行 `cargo build --release --locked`。Linux 需要 Fontconfig 的 `fc-match` 以补充加载系统字体，尤其是非标准字体目录中的字体。
-
-### Windows
-
-使用带有 C++ 工具和 Windows SDK 的 Visual Studio Build Tools。在[配置好的开发环境](https://github.com/zed-industries/gpui/blob/main/docs/src/platforms/windows.md)中运行以下命令。发布构建用 Windows SDK 的 `fxc.exe` 编译着色器。
-
-```powershell
-cargo build --release --locked
-.\target\release\mohp.exe --demo
-```
-
-### macOS
-
-准备 Rust 和 [Xcode 工具链](https://github.com/zed-industries/gpui/blob/main/docs/src/platforms/macos.md)。启用 GPUI 的字体渲染和运行时 Metal 着色器编译。以下脚本会生成适合在本机运行的菜单栏应用并进行本地临时签名。
+| 平台 | 准备工作 |
+| --- | --- |
+| [macOS](https://github.com/zed-industries/gpui/blob/main/docs/src/platforms/macos.md) | 安装 Xcode。需要 `.app` 时可使用[打包脚本](docs/development.md#macos)。 |
+| [Windows](https://github.com/zed-industries/gpui/blob/main/docs/src/platforms/windows.md) | 安装 MSVC C++ 构建工具和 Windows SDK，在 Developer PowerShell 中运行命令。 |
+| [Linux](https://github.com/zed-industries/gpui/blob/main/docs/src/platforms/linux.md) | 安装 GPUI 的系统依赖和中文字体。桌面需要支持 Wayland Layer Shell 或 XWayland。 |
 
 ```sh
-bash packaging/macos/build.sh
-open target/release/MOHP.app
+cargo install --locked --git https://github.com/po1onius/mohp.git mohp
+mohp --demo
 ```
 
-## 桌面行为
+演示模式使用固定示例词，无需登录，不读写正式配置，也不会提交学习记录。从托盘或菜单栏选择「退出」即可结束演示。
 
-- Linux 优先使用 Wayland Layer Shell，贴在右下角，不请求键盘焦点。niri 通过 IPC 获取活动屏幕。其他合成器负责选择输出。
-- 无 Layer Shell 时使用 XWayland，优先选择焦点窗口所在屏幕，其次参考鼠标位置。没有可用的 Layer Shell 或 XWayland 时会报告错误。原生 X11 不在测试目标内。niri 上应使用原生 Wayland，强制通过 xwayland-satellite 可能被平铺。
-- Linux 托盘使用 StatusNotifierItem，需要支持该协议的面板。缺少托盘入口时，可再次启动程序打开设置，点击「退出程序」退出。
-- Windows 按前台窗口所在屏幕定位，macOS 按鼠标所在屏幕定位。浮窗避开系统工作区边缘，设置窗口可以正常获得键盘焦点。
+### 2. 连接墨墨账号
+
+运行 `mohp --settings` 打开设置。
+
+1. 在墨墨 App 的「我的 → 学习数据同步」中开启「学习数据自动同步」，等待同步完成。
+2. 点击「浏览器登录」，在墨墨登录页复制 Session ID（SID），回到设置页点击「粘贴」。
+3. 点击「测试连接」。确认能读取今日计划后，点击「保存设置」开始学习。
+
+> [!IMPORTANT]
+> 正式模式下，点击评分区域会更新墨墨账号的学习记录。想先熟悉操作，可以随时在设置中点击「预览浮窗」。
+
+以后运行 `mohp` 即可。从托盘菜单可以查看进度、立即显示单词、暂停或恢复提醒。打开设置时自动提醒会暂停。完成今日计划后，提醒会停止，签到仍需在墨墨 App 内完成。
+
+## 个性化
+
+| 设置 | 默认值 | 行为 |
+| --- | --- | --- |
+| 弹出间隔 | 120 秒 | 从上次浮窗关闭开始计时。上一条评分处理完毕后才会显示下一词。 |
+| 自动隐藏 | 10 秒 | 浮窗出现后开始倒计时，鼠标移入时停止，移出后重新计时。 |
+| 深色模式 | 关闭 | 同时切换设置页和浮窗的配色。 |
+| 浮窗透明度 | 0% | 从完全不透明到 90% 透明，可用方向键微调。 |
+| 自定义标题 | MOHP | 最多占浮窗宽度的一半，超出部分显示省略号。留空可隐藏标题。 |
+
+<details>
+<summary>查看浅色和深色设置界面</summary>
+
+<p align="center">
+  <img src="docs/settings.png" width="45%" alt="浅色设置界面">
+  <img src="docs/settings-dark.png" width="45%" alt="深色设置界面">
+</p>
+
+打开「预览浮窗」后，修改标题、透明度或深色模式可以实时看到效果。点击「保存设置」保留修改，点击「取消」放弃修改。
+
+</details>
 
 ## 同步与隐私
 
-程序参考 [@maimemo/memo-cli 1.2.1](https://www.npmjs.com/package/@maimemo/memo-cli/v/1.2.1) 所用的 WebStudy 协议，以 SID 登录，用 WebSocket 和 Protobuf 获取当前词并提交英中学习反馈。该协议没有公开的稳定性承诺。墨墨开放 API Token 不能用于这里的学习提交。
+- **学习进度**由墨墨管理。MOHP 复用学习连接，只在内存中保留当前词。收到其他设备的进度变更通知后，会关闭过期卡片并重新同步。若无法确认评分是否成功，程序不会自动重发。
+- **登录凭据**保存在本机，连接墨墨时用于身份验证。Windows 使用当前用户的 DPAPI 加密，macOS 和 Linux 以明文存储，文件权限为 `0600`。点击 SID 输入框右侧的 **×** 并保存即可清除本机凭据。
 
-正式学习时，后台在两次浮窗之间复用同一条 WebSocket 连接，响应心跳并监听进度变化。内存中只保留墨墨安排的当前词。评分确认后优先使用回执中的下一词，缺失时在原连接补取。收到其他设备的进度变更通知后会丢弃旧词、关闭失效的卡片并重新同步。若通知在提交过程中到达，会等待提交回执再同步。
+<details>
+<summary>查看配置文件位置</summary>
 
-连接长时间无消息时会主动探测。等待或展示期间意外断线会清除缓存并尝试后台重连，若仍失败则在下次提醒时重新取词。提交结果不明确时不会自动重发评分。暂停、打开设置、切换账号、跨日、完成今日学习或退出时会释放学习连接，正在提交的反馈会先等待结果。设置页的连接测试独立使用短连接，预览始终离线。
+| 系统 | 默认路径 |
+| --- | --- |
+| macOS | `~/Library/Application Support/app.mohp.mohp/settings.toml` |
+| Windows | `%APPDATA%\mohp\mohp\config\settings.toml` |
+| Linux | `~/.config/mohp/settings.toml`，设置了 `XDG_CONFIG_HOME` 时使用该目录下的 `mohp/settings.toml` |
 
-墨墨返回的音标或释义缺失时会显示提示。可在托盘查看异常状态。登录失效时请在设置页更新 SID。
+请勿在 Issue、日志或截图中公开 SID、登录页面或配置文件内容。
 
-如果提示「墨墨未授予学习权限」，说明预检返回了 `data.is_privileged=false` 或学习服务拒绝访问。请更新墨墨 App，打开「学习数据自动同步」，将 App 切到后台等一次同步完成。再用同一账号确认[网页版](https://www.maimemo.com/home/web_study)能否进入学习，并按 [CLI 使用前提](https://www.npmjs.com/package/@maimemo/memo-cli)检查是否处于欠款模式。权限恢复后可以在托盘选「立即显示」重试。若已打开设置，可先测试，再保存。
+</details>
 
-| 系统 | 设置文件 | SID 保护 |
-| --- | --- | --- |
-| Linux | `$XDG_CONFIG_HOME/mohp/settings.toml`，默认 `~/.config/mohp/settings.toml` | 文件权限 0600，SID 明文 |
-| macOS | `~/Library/Application Support/app.mohp.mohp/settings.toml` | 文件权限 0600，SID 明文 |
-| Windows | `%APPDATA%\mohp\mohp\config\settings.toml` | 当前用户的 Windows DPAPI 加密 |
+## 常见问题
 
-设置使用临时文件原子替换。配置目录中的 `mohp.lock` 用于防止重复启动。请勿共享配置文件或登录页截图。需要排查问题时可从终端设置 `RUST_LOG=mohp=debug`，应用日志不输出 SID 和 WebSocket 原始报文。
+<details>
+<summary>为什么提示「墨墨未授予学习权限」？</summary>
 
-## 验证
+先在 App 中开启自动同步，将 App 切到后台，等待同步完成。再用同一账号尝试[墨墨网页版学习](https://www.maimemo.com/home/web_study)，并按[官方 CLI 的使用前提](https://app.unpkg.com/@maimemo/memo-cli@1.2.1/files/README.md)确认账号未处于欠款模式。权限恢复后重新测试连接并保存。学习登录需要 SID，开放 API Token 无法替代。
 
-```sh
-guix shell -m manifest.scm -- cargo fmt --all -- --check
-guix shell -m manifest.scm -- cargo clippy --locked --all-targets -- -D warnings
-guix shell -m manifest.scm -- cargo test --locked --all-targets
-```
+</details>
 
-协议测试使用 CLI 编码器生成的固定样本，网络测试使用本地 HTTP 和 WebSocket 服务。两者均不访问真实墨墨账号。
+<details>
+<summary>看不到托盘图标，怎么打开设置或退出？</summary>
 
-在 Guix x86_64 上，以下命令在隔离的 Xvfb、niri 和 D-Bus 会话内验证 Linux 发布版。测试使用独立配置目录和软件图形驱动，可加 `--capture 目录` 导出界面截图。
+再次运行 `mohp --settings` 会打开已有实例的设置页，左下角可选择「退出程序」。Linux 桌面需要支持 StatusNotifierItem 的面板或扩展才能显示托盘图标。
 
-```sh
-guix shell -m tests/desktop.scm -- sh -c '
-  export LD_LIBRARY_PATH="$GUIX_ENVIRONMENT/lib"
-  export VK_DRIVER_FILES="$GUIX_ENVIRONMENT/share/vulkan/icd.d/lvp_icd.x86_64.json"
-  python3 tests/desktop.py target/release/mohp
-'
-```
+</details>
+
+<details>
+<summary>多显示器下，浮窗会出现在哪块屏幕？</summary>
+
+Windows 使用前台窗口所在屏幕，macOS 使用鼠标所在屏幕。Linux 优先使用 Wayland Layer Shell，niri 使用活动屏幕，其他合成器自行选择输出。回退到 XWayland 时优先使用焦点窗口所在屏幕。原生 X11 未纳入测试范围。
+
+</details>
+
+## 参与贡献
+
+欢迎通过 [Issues](https://github.com/po1onius/mohp/issues) 反馈问题或提出建议。报告问题时请附上操作系统、桌面环境、复现步骤和脱敏后的错误信息。开发、打包和测试命令见[开发指南](docs/development.md)。
+
+MOHP 基于 [Rust](https://www.rust-lang.org/) 和 [GPUI](https://github.com/zed-industries/gpui) 构建，学习服务接入参考了[墨墨官方 CLI 1.2.1](https://app.unpkg.com/@maimemo/memo-cli@1.2.1/files/README.md)。WebStudy 协议可能随服务端更新而变化。
