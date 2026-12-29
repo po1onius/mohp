@@ -44,7 +44,8 @@ def smoke(root, binary, capture):
     for name in ["WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "XAUTHORITY", "NIRI_SOCKET", "DBUS_SESSION_BUS_ADDRESS"]:
         env.pop(name, None)
     env.update(XDG_RUNTIME_DIR=str(root), XDG_CONFIG_HOME=str(root / "config"),
-               XDG_CACHE_HOME=str(root / "cache"), RUST_LOG="mohp=debug", LIBGL_ALWAYS_SOFTWARE="1")
+               XDG_CACHE_HOME=str(root / "cache"), RUST_LOG="mohp=debug", NO_COLOR="1",
+               LIBGL_ALWAYS_SOFTWARE="1")
     niri_config = root / "niri.kdl"
     niri_config.write_text("layout { gaps 16; }\nanimations { off; }\nhotkey-overlay { skip-at-startup; }\nxwayland-satellite { off; }\n")
     settings = root / "config/mohp/settings.toml"
