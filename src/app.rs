@@ -348,6 +348,9 @@ impl Controller {
         let bounds = cx.update(|cx| Bounds::centered(None, dimensions, cx));
         let options = WindowOptions {
             app_id: Some("mohp.settings".into()),
+            #[cfg(target_os = "linux")]
+            icon: image::RgbaImage::from_raw(48, 48, crate::ui::ICON_RGBA.to_vec())
+                .map(std::sync::Arc::new),
             titlebar: Some(TitlebarOptions {
                 title: Some("MOHP · 设置".into()),
                 ..Default::default()

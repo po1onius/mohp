@@ -660,25 +660,17 @@ impl Render for SettingsView {
                 row()
                     .gap(px(11.))
                     .child(
-                        row()
+                        gpui::img(LOGO.clone())
                             .size(px(36.))
-                            .justify_center()
-                            .rounded(px(10.))
-                            .bg(rgb(colors.accent))
-                            .child(icon(BOOK, 25., colors.surface)),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(20.))
-                            .line_height(px(28.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child("单词浮窗"),
+                            .flex_none()
+                            .rounded(px(9.)),
                     )
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(13.))
-                            .text_color(rgb(colors.muted))
+                            .text_size(px(20.))
+                            .line_height(px(28.))
+                            .font_weight(FontWeight::SEMIBOLD)
                             .child("MOHP"),
                     )
                     .child(

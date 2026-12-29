@@ -4,6 +4,8 @@
 <dict>
     <key>CFBundleExecutable</key>
     <string>mohp</string>
+    <key>CFBundleIconFile</key>
+    <string>mohp.icns</string>
     <key>CFBundleIdentifier</key>
     <string>app.mohp.mohp</string>
     <key>CFBundleName</key>

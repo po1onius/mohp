@@ -8,6 +8,7 @@ pub use settings::SettingsView;
 
 use gpui::{Div, FontWeight, Hsla, Stateful, Svg, div, prelude::*, px, rgb, svg};
 use mohp::config::Appearance;
+use std::sync::{Arc, LazyLock};
 
 struct Palette {
     surface: u32,
@@ -67,7 +68,14 @@ fn palette(appearance: &Appearance) -> &'static Palette {
     if appearance.dark_mode { &DARK } else { &LIGHT }
 }
 
-const BOOK: &[u8] = include_bytes!("../../assets/book.svg");
+pub const ICON_RGBA: &[u8; 48 * 48 * 4] = include_bytes!(concat!(env!("OUT_DIR"), "/mohp.rgba"));
+static LOGO: LazyLock<Arc<gpui::Image>> = LazyLock::new(|| {
+    Arc::new(gpui::Image::from_bytes(
+        gpui::ImageFormat::Png,
+        include_bytes!(concat!(env!("OUT_DIR"), "/mohp.png")).to_vec(),
+    ))
+});
+
 const CLOSE: &[u8] = include_bytes!("../../assets/close.svg");
 
 fn icon(bytes: &'static [u8], side: f32, color: u32) -> Svg {
