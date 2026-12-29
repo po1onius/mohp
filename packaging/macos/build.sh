@@ -1,10 +1,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-if [ "$(uname -s)" != Darwin ]; then
-    echo "请在安装了 Xcode 命令行工具的 macOS 上运行" >&2
+if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]]; then
+    echo "请在使用 Apple 芯片的 Mac 上通过原生 ARM64 终端运行，并安装 Xcode" >&2
     exit 1
 fi
 cargo build --release --locked --target-dir target
+if [[ $(lipo -archs target/release/mohp) != arm64 ]]; then
+    echo "macOS 应用只打包 ARM64 可执行文件" >&2
+    exit 1
+fi
 app="target/release/${1:-MOHP}.app"
 executable="${1:-mohp}"
 version=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml)

@@ -7,6 +7,10 @@ use std::{env, error::Error, fs, path::PathBuf};
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=mohp.png");
+    let target_os = env::var("CARGO_CFG_TARGET_OS")?;
+    if target_os == "macos" && env::var("CARGO_CFG_TARGET_ARCH")? != "aarch64" {
+        return Err("MOHP 的 macOS 版本仅支持 Apple 芯片（ARM64）".into());
+    }
     let out = PathBuf::from(env::var("OUT_DIR")?);
     let logo = image::open("mohp.png")?;
     let scaled = |size| {
@@ -16,7 +20,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     scaled(72).save(out.join("mohp.png"))?;
     fs::write(out.join("mohp.rgba"), scaled(48).as_raw())?;
 
-    if env::var("CARGO_CFG_TARGET_OS")? == "windows" {
+    if target_os == "windows" {
         let mut frames = Vec::new();
         for size in [16, 24, 32, 48, 64, 128, 256] {
             frames.push(IcoFrame::as_png(

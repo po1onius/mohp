@@ -11,7 +11,7 @@ arch=${host%%-*}
 case "$host" in
     *-unknown-linux-gnu) platform=linux ;;
     *-pc-windows-msvc) platform=windows ;;
-    *-apple-darwin) platform=macos ;;
+    aarch64-apple-darwin) platform=macos ;;
     *) echo "暂不支持在 $host 上打包" >&2; exit 1 ;;
 esac
 

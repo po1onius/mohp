@@ -47,11 +47,11 @@ MOHP 定时在屏幕右下角显示一个单词和音标，不抢键盘焦点。
 
 ### 1. 下载并启动
 
-在 [GitHub Releases](https://github.com/po1onius/mohp/releases) 选择与系统和处理器匹配的压缩包。文件名中的 `x86_64` 对应 Intel 或 AMD 64 位处理器，`aarch64` 对应 ARM64（包括 Apple 芯片）。
+在 [GitHub Releases](https://github.com/po1onius/mohp/releases) 选择与系统和处理器匹配的压缩包。macOS 仅支持 Apple 芯片。文件名中的 `x86_64` 对应 64 位 Intel 或 AMD 处理器，`aarch64` 对应 ARM64。
 
 | 平台 | 压缩包后缀 | 启动方式 |
 | --- | --- | --- |
-| macOS | `macos-aarch64.zip` 或 `macos-x86_64.zip` | 解压后打开 `.app`。应用仅做了临时签名，未经 Apple 公证。 |
+| macOS（Apple 芯片） | `macos-aarch64.zip` | 解压后打开 `.app`。应用仅做了临时签名，未经 Apple 公证。 |
 | Windows | `windows-x86_64.zip` | 解压后运行 `.exe`。 |
 | Linux | `linux-x86_64.tar.gz` 或 `linux-aarch64.tar.gz` | 解压后运行可执行文件。需要中文字体及 Wayland Layer Shell 或 XWayland。 |
 

@@ -47,11 +47,11 @@ Once the definition is visible, the area under your pointer lights up. Click **Ã
 
 ### 1. Download and launch
 
-Choose a package from [GitHub Releases](https://github.com/po1onius/mohp/releases). Pick `x86_64` for 64-bit Intel or AMD processors, or `aarch64` for ARM64, including Apple silicon.
+Choose a package from [GitHub Releases](https://github.com/po1onius/mohp/releases). The macOS build requires Apple silicon. Pick `x86_64` for 64-bit Intel or AMD processors on Windows or Linux, or `aarch64` for ARM64.
 
 | Platform | Filename suffix | How to start |
 | --- | --- | --- |
-| macOS | `macos-aarch64.zip` or `macos-x86_64.zip` | Unzip and open the `.app`. The bundle has an ad hoc signature and has not been notarized by Apple. |
+| macOS (Apple silicon) | `macos-aarch64.zip` | Unzip and open the `.app`. The bundle has an ad hoc signature and has not been notarized by Apple. |
 | Windows | `windows-x86_64.zip` | Unzip and run the `.exe`. |
 | Linux | `linux-x86_64.tar.gz` or `linux-aarch64.tar.gz` | Extract and run the executable. Install a Chinese font and use Wayland Layer Shell or XWayland. |
 

@@ -41,9 +41,9 @@ cargo build --release --locked
 
 ### macOS
 
-[打包脚本](../packaging/macos/build.sh)会构建菜单栏应用，生成图标并进行本地临时签名。请在装有 Xcode 的 Mac 上运行。
+macOS 仅支持 Apple 芯片（ARM64）。请在安装了 Xcode 的 Mac 上使用原生 ARM64 终端运行[打包脚本](../packaging/macos/build.sh)，构建菜单栏应用、生成图标并进行本地临时签名。
 
-On a Mac with Xcode installed, the [packaging script](../packaging/macos/build.sh) creates the menu bar app, generates its icon and applies an ad hoc signature.
+macOS requires Apple silicon. Use a native ARM64 terminal on a Mac with Xcode installed. The [packaging script](../packaging/macos/build.sh) creates the menu bar app, generates its icon and applies an ad hoc signature.
 
 ```sh
 bash packaging/macos/build.sh

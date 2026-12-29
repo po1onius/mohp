@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-22.04, ubuntu-22.04-arm, windows-2025, macos-15, macos-15-intel]
+        runner: [ubuntu-22.04, ubuntu-22.04-arm, windows-2025, macos-15]
     env:
       RUSTUP_TOOLCHAIN: 1.100.1
     steps:
@@ -67,11 +67,12 @@ jobs:
           cd release
           for arch in aarch64 x86_64; do
             tar -tzf "mohp-$version-linux-$arch.tar.gz" | grep -Fx "mohp-$version-linux-$arch"
-            mac="mohp-$version-macos-$arch"
-            unzip -Z1 "$mac.zip" | grep -Fx "$mac.app/Contents/MacOS/$mac"
           done
+          mac="mohp-$version-macos-aarch64"
+          unzip -Z1 "$mac.zip" | grep -Fx "$mac.app/Contents/MacOS/$mac"
           win="mohp-$version-windows-x86_64"
           unzip -Z1 "$win.zip" | grep -Fx "$win.exe"
-          sha256sum mohp-*.tar.gz mohp-*.zip > SHA256SUMS
+          packages=("mohp-$version-linux-x86_64.tar.gz" "mohp-$version-linux-aarch64.tar.gz" "$mac.zip" "$win.zip")
+          sha256sum "${packages[@]}" > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "MOHP $GITHUB_REF_NAME" --notes-file ../notes.md mohp-*.tar.gz mohp-*.zip SHA256SUMS
+            --title "MOHP $GITHUB_REF_NAME" --notes-file ../notes.md "${packages[@]}" SHA256SUMS
