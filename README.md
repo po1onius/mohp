@@ -17,6 +17,7 @@
 
 <p align="center">
   <a href="README.en.md">English</a> ·
+  <a href="https://github.com/po1onius/mohp/releases">下载</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#个性化">个性化</a> ·
   <a href="#常见问题">常见问题</a> ·
@@ -44,7 +45,20 @@ MOHP 定时在屏幕右下角显示一个单词和音标，不抢键盘焦点。
 
 ## 快速开始
 
-### 1. 安装并离线试用
+### 1. 下载并启动
+
+在 [GitHub Releases](https://github.com/po1onius/mohp/releases) 选择与系统和处理器匹配的压缩包。文件名中的 `x86_64` 对应 Intel 或 AMD 64 位处理器，`aarch64` 对应 ARM64（包括 Apple 芯片）。
+
+| 平台 | 压缩包后缀 | 启动方式 |
+| --- | --- | --- |
+| macOS | `macos-aarch64.zip` 或 `macos-x86_64.zip` | 解压后打开 `.app`。应用仅做了临时签名，未经 Apple 公证。 |
+| Windows | `windows-x86_64.zip` | 解压后运行 `.exe`。 |
+| Linux | `linux-x86_64.tar.gz` 或 `linux-aarch64.tar.gz` | 解压后运行可执行文件。需要中文字体及 Wayland Layer Shell 或 XWayland。 |
+
+首次启动会打开设置。点击「预览浮窗」即可离线试用，无需登录。各平台的压缩包可用同一发布页的 `SHA256SUMS` 校验。
+
+<details>
+<summary>使用 Cargo 从源码安装</summary>
 
 准备 Git、[Rust 1.100 或更高版本](https://rustup.rs/) 和对应平台的构建环境。下方命令直接从 GitHub 编译安装，无需单独安装墨墨 CLI。
 
@@ -61,9 +75,11 @@ mohp --demo
 
 演示模式使用固定示例词，无需登录，不读写正式配置，也不会提交学习记录。从托盘或菜单栏选择「退出」即可结束演示。
 
+</details>
+
 ### 2. 连接墨墨账号
 
-运行 `mohp --settings` 打开设置。
+从托盘或菜单栏打开「设置」。使用 Cargo 安装时也可以运行 `mohp --settings`。
 
 1. 在墨墨 App 的「我的 → 学习数据同步」中开启「学习数据自动同步」，等待同步完成。
 2. 点击「浏览器登录」，在墨墨登录页复制 Session ID（SID），回到设置页点击「粘贴」。
@@ -72,7 +88,7 @@ mohp --demo
 > [!IMPORTANT]
 > 正式模式下，点击评分区域会更新墨墨账号的学习记录。想先熟悉操作，可以随时在设置中点击「预览浮窗」。
 
-以后运行 `mohp` 即可。从托盘菜单可以查看进度、立即显示单词、暂停或恢复提醒。打开设置时自动提醒会暂停。完成今日计划后，提醒会停止，签到仍需在墨墨 App 内完成。
+从托盘菜单可以查看进度、立即显示单词、暂停或恢复提醒。打开设置时自动提醒会暂停。完成今日计划后，提醒会停止，签到仍需在墨墨 App 内完成。
 
 ## 个性化
 
@@ -126,7 +142,7 @@ mohp --demo
 <details>
 <summary>看不到托盘图标，怎么打开设置或退出？</summary>
 
-再次运行 `mohp --settings` 会打开已有实例的设置页，左下角可选择「退出程序」。Linux 桌面需要支持 StatusNotifierItem 的面板或扩展才能显示托盘图标。
+再次启动应用会打开已有实例的设置页，左下角可选择「退出程序」。Linux 桌面需要支持 StatusNotifierItem 的面板或扩展才能显示托盘图标。
 
 </details>
 

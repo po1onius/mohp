@@ -17,6 +17,7 @@
 
 <p align="center">
   <a href="README.md">简体中文</a> ·
+  <a href="https://github.com/po1onius/mohp/releases">Download</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#settings">Settings</a> ·
   <a href="#faq">FAQ</a> ·
@@ -44,7 +45,20 @@ Once the definition is visible, the area under your pointer lights up. Click **�
 
 ## Quick start
 
-### 1. Install and try it offline
+### 1. Download and launch
+
+Choose a package from [GitHub Releases](https://github.com/po1onius/mohp/releases). Pick `x86_64` for 64-bit Intel or AMD processors, or `aarch64` for ARM64, including Apple silicon.
+
+| Platform | Filename suffix | How to start |
+| --- | --- | --- |
+| macOS | `macos-aarch64.zip` or `macos-x86_64.zip` | Unzip and open the `.app`. The bundle has an ad hoc signature and has not been notarized by Apple. |
+| Windows | `windows-x86_64.zip` | Unzip and run the `.exe`. |
+| Linux | `linux-x86_64.tar.gz` or `linux-aarch64.tar.gz` | Extract and run the executable. Install a Chinese font and use Wayland Layer Shell or XWayland. |
+
+On first launch, click **预览浮窗** (Preview) in Settings to try the app offline without an account. Each release includes a `SHA256SUMS` file for verifying downloads.
+
+<details>
+<summary>Build and install with Cargo</summary>
 
 Install Git, [Rust 1.100 or later](https://rustup.rs/) and the build tools for your platform. Cargo builds MOHP directly from GitHub. You can run it without installing the MaiMemo CLI.
 
@@ -61,9 +75,11 @@ mohp --demo
 
 The demo uses a sample word, runs without an account and leaves your settings and learning history untouched. Choose **退出** (Quit) from the tray or menu bar to end the demo.
 
+</details>
+
 ### 2. Connect your MaiMemo account
 
-Run `mohp --settings`. The interface is in Simplified Chinese.
+Open **设置** (Settings) from the tray or menu bar. If you installed with Cargo, you can also run `mohp --settings`. The interface is in Simplified Chinese.
 
 1. In the MaiMemo mobile app, enable automatic sync under **我的 → 学习数据同步 → 学习数据自动同步**. Wait for the sync to finish.
 2. Click **浏览器登录** (Sign in via browser). Copy the Session ID (SID) from MaiMemo's sign-in page, then click **粘贴** (Paste) in MOHP.
@@ -72,7 +88,7 @@ Run `mohp --settings`. The interface is in Simplified Chinese.
 > [!IMPORTANT]
 > Rating a live card updates your MaiMemo learning history. Use **预览浮窗** (Preview) in Settings to practice without submitting ratings.
 
-Run `mohp` to start the client again. Use the tray menu to check progress, show a card immediately, or pause and resume reminders. Reminders pause while Settings is open and stop when you finish your daily plan. Check in separately in the MaiMemo app.
+Use the tray menu to check progress, show a card immediately, or pause and resume reminders. Reminders pause while Settings is open and stop when you finish your daily plan. Check in separately in the MaiMemo app.
 
 ## Settings
 
@@ -126,7 +142,7 @@ Enable automatic sync in the mobile app, send it to the background and let it sy
 <details>
 <summary>How do I open settings or quit if the tray icon is missing?</summary>
 
-Run `mohp --settings` again to open the running instance. Click **退出程序** at the bottom left to quit. On Linux, the tray requires a panel or extension that supports StatusNotifierItem.
+Launch the app again to open Settings in the running instance. Click **退出程序** at the bottom left to quit. On Linux, the tray requires a panel or extension that supports StatusNotifierItem.
 
 </details>
 
